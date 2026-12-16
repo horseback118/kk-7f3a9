@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>C4C Kundenkarte</title>
+  <link rel="stylesheet" href="vendor/maplibre-gl.css">
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <nav class="tabs">
+    <button data-tab="map" class="active">Karte</button>
+    <button data-tab="data">Daten</button>
+    <button data-tab="settings">Einstellungen</button>
+  </nav>
+
+  <section id="tab-map" class="tab active">
+    <div class="toolbar">
+      <button id="btnLoadAccounts" class="primary">Kunden laden</button>
+      <button id="btnReloadXlsx2" hidden title="Verbundene Excel-Datei neu einlesen">Zahlen neu laden</button>
+      <button id="btnReadPbi">Power BI lesen</button>
+      <label class="check"><input type="checkbox" id="onlySf"> Nur Store-Finder</label>
+    </div>
+    <div class="toolbar">
+      <button id="btnRoute">Route planen</button>
+      <button id="btnRouteDone" class="primary" hidden>Fertig (0)</button>
+      <button id="btnRouteCancel" hidden>Abbrechen</button>
+    </div>
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="Kunde suchen …">
+      <select id="colorBy" title="Marker einfärben nach"><option value="">Farbe: keine</option></select>
+    </div>
+    <div id="map"></div>
+    <div id="legend"></div>
+  </section>
+
+  <section id="tab-data" class="tab">
+    <h3>Power BI</h3>
+    <p class="hint">Empfohlen: Excel-Datei mit Verbindung zum Power-BI-Datenmodell (eine Zeile je Kunde mit Kundennummer).
+      In Excel „Alle aktualisieren“, speichern, hier „Zahlen neu laden“. Excel/CSV kann auch einfach auf die App gezogen werden.</p>
+    <div class="toolbar">
+      <button id="btnConnectXlsx" class="primary">Excel-Datei verbinden</button>
+      <button id="btnReloadXlsx" hidden>Zahlen neu laden</button>
+      <button id="btnUnlinkXlsx" hidden>Trennen</button>
+    </div>
+    <p id="xlsxInfo" class="hint"></p>
+    <div class="toolbar">
+      <label class="filebtn">Datei einmalig importieren<input id="fileImport" type="file" accept=".csv,.xlsx,.xls"></label>
+      <button id="btnReadPbi2">Aus geöffnetem Bericht lesen</button>
+    </div>
+    <label>Tabelle <select id="pbiTable"></select></label>
+    <label>Schlüsselspalte (Kunde) <select id="pbiKey"></select></label>
+    <label>Abgleich mit C4C-Feld
+      <select id="matchField">
+        <option value="AccountID">Kunden-ID (AccountID)</option>
+        <option value="Name">Kundenname (Name)</option>
+      </select>
+    </label>
+    <p id="matchInfo" class="hint"></p>
+    <div id="pbiPreview" class="preview"></div>
+
+    <h3>C4C</h3>
+    <p id="accInfo" class="hint">Noch keine Kunden geladen.</p>
+    <div id="geoList" class="preview"></div>
+    <div class="toolbar">
+      <button id="btnFields">Feldliste anzeigen</button>
+      <button id="btnGeocode">Fehlende/abweichende Koordinaten abrufen</button>
+    </div>
+    <p class="hint">Koordinaten aus C4C werden offline gegen das PLZ-Gebiet geprüft (PLZ-Daten: GeoNames, CC BY 4.0).
+      Kunden ohne passende Koordinate stehen bis zum Abruf in der PLZ-Mitte (orange umrandet).</p>
+    <p class="hint warn">Beim Abruf werden nur die <b>Adressen</b> dieser Kunden an OpenStreetMap (Nominatim) gesendet –
+      keine Namen, IDs oder Zahlen. Ob das bei euch erlaubt ist, regelt eure Firmenrichtlinie.
+      <a href="https://operations.osmfoundation.org/policies/nominatim/" target="_blank">Nutzungsregeln</a></p>
+    <pre id="fieldList" class="preview"></pre>
+  </section>
+
+  <section id="tab-settings" class="tab">
+    <label>C4C-Adresse
+      <input id="setTenant" placeholder="https://myXXXXXX-sso.crm.ondemand.com/sap/c4c/odata-sso/v1">
+    </label>
+    <label>Collection für Kunden
+      <input id="setAccColl" placeholder="CorporateAccountCollection">
+    </label>
+    <label>Abfrage für Kunden (OData)
+      <input id="setAccQuery" placeholder="$filter=OwnerID eq '{EmployeeId}'">
+    </label>
+    <p class="hint">Platzhalter in geschweiften Klammern (z. B. {EmployeeId}) werden mit deinen Benutzerdaten aus
+      IdentityGetLoggedInUserInfo gefüllt. Die werden einmal pro Browsersitzung abgerufen.</p>
+    <label>Collection für Adressen
+      <input id="setAddrColl" placeholder="CorporateAccountAddressCollection">
+    </label>
+    <div class="row2">
+      <label>Kunden-Feld für Zuordnung <input id="setAccKey" placeholder="ObjectID"></label>
+      <label>Adress-Feld für Zuordnung <input id="setAddrKey" placeholder="ParentObjectID"></label>
+    </div>
+    <div class="row2">
+      <label>Feld Breitengrad <input id="setLat"></label>
+      <label>Feld Längengrad <input id="setLon"></label>
+    </div>
+    <label>Service/Collection für Besuche <input id="setVisitColl" placeholder="activity/VisitCollection"></label>
+    <label>Vorlage für neuen Besuch (JSON)
+      <textarea id="setVisitTpl" rows="12" spellcheck="false"></textarea>
+    </label>
+    <p class="hint">Platzhalter: {{subject}}, {{accountId}}, {{accountObjectId}}, {{start}}, {{end}} (UTC), {{note}} sowie jedes Feld deiner Benutzerdaten, z. B. {{EmployeeId}}.</p>
+    <h3>Tour &amp; Besuche</h3>
+    <label>Heimatadresse (privat)
+      <input id="setHome" placeholder="Musterstraße 1, 12345 Musterstadt" autocomplete="off">
+    </label>
+    <div class="toolbar">
+      <button id="btnHomePlace">Position auf Karte setzen</button>
+      <button id="btnHomeClear">Position löschen</button>
+    </div>
+    <p id="homeInfo" class="hint"></p>
+    <p class="hint">Die Privatadresse bleibt auf diesem Laptop und wird an keinen Online-Dienst gesendet.</p>
+    <label>Standard-Besuchsdauer <select id="setVisitDur"></select></label>
+    <label>Standard-Besuchsart <select id="setVisitTypeDefault"></select></label>
+    <div class="toolbar"><button id="btnLoadVisitTypes">Besuchsarten aus C4C laden</button></div>
+    <p id="visitTypeInfo" class="hint"></p>
+    <label>Codeliste in C4C <input id="setVisitTypeColl" placeholder="activity/VisitVisitTypeCollection"></label>
+    <label>Eigene Liste (optional, ersetzt die C4C-Liste; je Zeile: Code = Anzeigetext)
+      <textarea id="setVisitTypes" rows="2" spellcheck="false" placeholder="leer = Liste aus C4C verwenden"></textarea>
+    </label>
+    <p class="hint">An C4C wird der Code im Feld VisitType gesendet.</p>
+    <label>Tempo je Streckenabschnitt (km/h)</label>
+    <div class="row4">
+      <label>bis 5 km <input id="setSp1" type="number" min="5" max="140" step="5"></label>
+      <label>5–20 km <input id="setSp2" type="number" min="5" max="140" step="5"></label>
+      <label>20–50 km <input id="setSp3" type="number" min="5" max="140" step="5"></label>
+      <label>ab 50 km <input id="setSp4" type="number" min="5" max="140" step="5"></label>
+    </div>
+    <div class="row2">
+      <label>Zuschlag je Fahrt (min) <input id="setLegExtra" type="number" min="0" max="60" step="1"></label>
+      <label>Umwegfaktor zur Luftlinie <input id="setDetour" type="number" min="1" max="3" step="0.05"></label>
+    </div>
+    <p id="estimateExample" class="hint"></p>
+    <label>Eigener OSRM-Server (optional)
+      <input id="setOsrm" placeholder="https://osrm.meinserver.de/" autocomplete="off">
+    </label>
+    <div class="toolbar"><button id="btnTestOsrm">Verbindung testen</button></div>
+    <p class="hint">Mit OSRM kommen Fahrzeiten und Strecken aus dem Straßennetz (ohne Verkehrslage); gesendet werden nur die
+      Koordinaten der Tour an deinen eigenen Server. Ohne OSRM oder wenn er nicht erreichbar ist, wird geschätzt:
+      Luftlinie × Umwegfaktor, Tempo gestaffelt nach Streckenlänge, plus Zuschlag je Fahrt.</p>
+
+    <h3>Kunden, Ketten &amp; Store-Finder</h3>
+    <label>Feld Kundenname <input id="setNameField" list="fieldKeys" placeholder="BusinessPartnerFormattedName"></label>
+    <div class="row2">
+      <label>Feld Kette <input id="setChainField" list="fieldKeys" placeholder="automatisch"></label>
+      <label>Feld Store-Finder <input id="setSfField" list="fieldKeys" placeholder="automatisch"></label>
+    </div>
+    <datalist id="fieldKeys"></datalist>
+    <p id="fieldHint" class="hint"></p>
+    <p class="hint">Farbe je Kette – Änderungen gelten sofort:</p>
+    <div id="chainColors" class="chains"></div>
+    <label>Kartenstil (URL) <input id="setTiles"></label>
+    <p class="hint">Standard: OpenFreeMap (kostenlos, ohne Schlüssel). Alternativ eine Raster-URL mit {z}/{x}/{y}.</p>
+    <div class="toolbar">
+      <button id="btnSave" class="primary">Speichern</button>
+      <button id="btnReset">Standard wiederherstellen</button>
+      <button id="btnClear" class="danger">Lokale Daten löschen</button>
+    </div>
+  </section>
+
+  <div id="routeOverlay" hidden></div>
+
+  <dialog id="visitDlg">
+    <form method="dialog" id="visitForm">
+      <h3>Besuch anlegen</h3>
+      <p id="visitAccount" class="hint"></p>
+      <label>Betreff <input id="vSubject" required></label>
+      <div class="row2">
+        <label>Datum <input id="vDate" type="date" required></label>
+        <label>Beginn <select id="vTime"></select></label>
+      </div>
+      <div class="row2">
+        <label>Dauer <select id="vDur"></select></label>
+        <label id="vTypeWrap">Besuchsart <select id="vType"></select></label>
+      </div>
+      <label id="vNoteWrap">Notiz <textarea id="vNote" rows="3"></textarea></label>
+      <div class="toolbar">
+        <button value="cancel" formnovalidate>Abbrechen</button>
+        <button id="vSubmit" value="ok" class="primary">In C4C anlegen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <footer id="status">Bereit.</footer>
+
+  <script src="vendor/maplibre-gl-csp.js"></script>
+  <script src="vendor/xlsx.mini.min.js"></script>
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>
