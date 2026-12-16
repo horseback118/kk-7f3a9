@@ -1,0 +1,53 @@
+{
+  "manifest_version": 3,
+  "name": "C4C Kundenkarte",
+  "version": "0.10.1",
+  "description": "Kundenkarte aus SAP C4C mit Power-BI-Zahlen. Besuche direkt aus der Karte anlegen. Alle Daten bleiben lokal im Browser.",
+  "permissions": [
+    "sidePanel",
+    "scripting",
+    "tabs",
+    "webNavigation",
+    "storage",
+    "unlimitedStorage"
+  ],
+  "host_permissions": [
+    "https://*.crm.ondemand.com/*",
+    "https://app.powerbi.com/*"
+  ],
+  "optional_host_permissions": [
+    "https://nominatim.openstreetmap.org/*",
+    "https://*/*",
+    "http://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "action": {
+    "default_title": "C4C Kundenkarte öffnen"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.crm.ondemand.com/*"
+      ],
+      "js": [
+        "c4c-menu.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "sidepanel.html"
+      ],
+      "matches": [
+        "https://*.crm.ondemand.com/*"
+      ]
+    }
+  ]
+}
